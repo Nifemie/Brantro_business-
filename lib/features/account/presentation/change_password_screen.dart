@@ -1,12 +1,14 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:go_router/go_router.dart';
 import 'package:brantro_business/controllers/re_useable/app_color.dart';
+import 'package:brantro_business/core/constants/endpoints.dart';
+import 'package:brantro_business/core/network/api_client.dart';
 import 'package:brantro_business/core/service/session_service.dart';
 import 'package:brantro_business/core/utils/app_messanger.dart';
-import 'package:brantro_business/features/auth/data/models/reset_password_request.dart';
-import 'package:brantro_business/features/auth/logic/auth_notifiers.dart';
+import 'package:brantro_business/core/utils/error_sanitizer.dart';
 import 'package:brantro_business/features/dashboard/presentation/widgets/dashboard_app_bar.dart';
 
 class ChangePasswordScreen extends ConsumerStatefulWidget {
@@ -18,9 +20,11 @@ class ChangePasswordScreen extends ConsumerStatefulWidget {
 
 class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
   final _formKey = GlobalKey<FormState>();
+  final _oldPasswordController = TextEditingController();
   final _newPasswordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
 
+  bool _obscureOld = true;
   bool _obscureNew = true;
   bool _obscureConfirm = true;
   bool _isLoading = false;
@@ -45,6 +49,7 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
 
   @override
   void dispose() {
+    _oldPasswordController.dispose();
     _newPasswordController.dispose();
     _confirmPasswordController.dispose();
     super.dispose();
@@ -53,42 +58,52 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
   Future<void> _handleChangePassword() async {
     if (!_formKey.currentState!.validate()) return;
 
-    if (_userEmail.isEmpty) {
-      AppMessenger.show(
-        context,
-        message: 'Could not resolve user identity. Please re-login and try again.',
-        type: MessageType.error,
-      );
-      return;
-    }
-
     setState(() => _isLoading = true);
 
     try {
-      final authRepo = ref.read(authRepositoryProvider);
-      final request = ResetPasswordRequest(
-        identity: _userEmail.trim(),
-        newPassword: _newPasswordController.text.trim(),
+      final apiClient = ref.read(apiClientProvider);
+      final response = await apiClient.post(
+        ApiEndpoints.changePassword,
+        data: {
+          'oldPassword': _oldPasswordController.text.trim(),
+          'newPassword': _newPasswordController.text.trim(),
+        },
       );
 
-      final response = await authRepo.resetPassword(request);
+      final data = response.data;
+      if (data is Map && data['success'] == false) {
+        throw Exception(ErrorSanitizer.sanitize(data['message'] ?? 'Failed to change password'));
+      }
+
+      await SessionService.clearSession();
 
       if (mounted) {
         setState(() => _isLoading = false);
         AppMessenger.show(
           context,
-          message: response.message.isNotEmpty
-              ? response.message
-              : 'Password changed successfully!',
+          message: 'Password changed successfully. Please sign in with your new password.',
           type: MessageType.success,
         );
+        _oldPasswordController.clear();
         _newPasswordController.clear();
         _confirmPasswordController.clear();
-        Future.delayed(const Duration(milliseconds: 1200), () {
-          if (mounted && context.canPop()) {
-            context.pop();
+        Future.delayed(const Duration(milliseconds: 1000), () {
+          if (mounted) {
+            context.go('/signin');
           }
         });
+      }
+    } on DioException catch (e) {
+      if (mounted) {
+        setState(() => _isLoading = false);
+        final rawMsg = e.response?.data is Map
+            ? (e.response?.data['message'] ?? e.response?.data['error'])
+            : e.message;
+        AppMessenger.show(
+          context,
+          message: ErrorSanitizer.sanitize(rawMsg ?? 'Failed to change password'),
+          type: MessageType.error,
+        );
       }
     } catch (e) {
       if (mounted) {
@@ -176,6 +191,71 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
                       ),
 
                       SizedBox(height: 28.h),
+
+                      // Current Password
+                      Text(
+                        'Current Password',
+                        style: TextStyle(
+                          fontSize: 14.sp,
+                          fontWeight: FontWeight.w500,
+                          color: isDark ? Colors.white70 : Colors.black87,
+                        ),
+                      ),
+                      SizedBox(height: 8.h),
+                      TextFormField(
+                        controller: _oldPasswordController,
+                        obscureText: _obscureOld,
+                        style: TextStyle(color: isDark ? Colors.white : Colors.black87),
+                        decoration: InputDecoration(
+                          hintText: 'Enter current password',
+                          hintStyle: TextStyle(
+                            color: isDark ? Colors.white30 : Colors.grey.shade400,
+                            fontSize: 14.sp,
+                          ),
+                          filled: true,
+                          fillColor: isDark ? const Color(0xFF1E212B) : Colors.white,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10.r),
+                            borderSide: BorderSide(
+                              color: isDark ? Colors.white12 : Colors.grey.shade300,
+                            ),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10.r),
+                            borderSide: BorderSide(
+                              color: isDark ? Colors.white12 : Colors.grey.shade300,
+                            ),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10.r),
+                            borderSide: const BorderSide(
+                              color: AppColors.secondaryColor,
+                              width: 1.5,
+                            ),
+                          ),
+                          prefixIcon: Icon(
+                            Icons.lock_outline,
+                            size: 20.sp,
+                            color: isDark ? Colors.white54 : Colors.grey.shade500,
+                          ),
+                          suffixIcon: IconButton(
+                            icon: Icon(
+                              _obscureOld ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                              size: 20.sp,
+                              color: isDark ? Colors.white54 : Colors.grey.shade500,
+                            ),
+                            onPressed: () => setState(() => _obscureOld = !_obscureOld),
+                          ),
+                        ),
+                        validator: (val) {
+                          if (val == null || val.trim().isEmpty) {
+                            return 'Please enter your current password';
+                          }
+                          return null;
+                        },
+                      ),
+
+                      SizedBox(height: 20.h),
 
                       // New Password
                       Text(

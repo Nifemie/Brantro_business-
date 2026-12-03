@@ -77,6 +77,8 @@ class _CreateAdSlotFormState extends ConsumerState<CreateAdSlotForm> {
   static const List<String> _validPartnerTypes = [
     'INFLUENCER',
     'ARTIST',
+    'PRODUCER',
+    'UGC_CREATOR',
     'RADIO_STATION',
     'TV_STATION',
     'MEDIA_HOUSE',
@@ -114,6 +116,8 @@ class _CreateAdSlotFormState extends ConsumerState<CreateAdSlotForm> {
         .replaceAll(' ', '_')
         .replaceAll('-', '_');
     if (_validPartnerTypes.contains(normalized)) return normalized;
+    if (normalized.contains('PRODUCER')) return 'PRODUCER';
+    if (normalized.contains('UGC')) return 'UGC_CREATOR';
     if (normalized.contains('ARTIST') || normalized.contains('MUSIC')) return 'ARTIST';
     if (normalized.contains('INFLUENCER') || normalized.contains('CREATOR')) return 'INFLUENCER';
     if (normalized.contains('RADIO')) return 'RADIO_STATION';

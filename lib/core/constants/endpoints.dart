@@ -9,6 +9,7 @@ class ApiEndpoints {
   static const String login = '$apiVersion/auth/login';
   static const String forgotPassword = '$apiVersion/user/forgot-password';
   static const String resetPassword = '$apiVersion/user/reset-password';
+  static const String changePassword = '$apiVersion/auth/change-password';
 
   // Orders Endpoints
   static const String creativeOrdersList = '$apiVersion/creative-order/list';

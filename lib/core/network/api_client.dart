@@ -4,6 +4,7 @@ import 'package:dio/io.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../service/session_service.dart';
 import '../constants/endpoints.dart';
+import '../../routes/app_routes.dart';
 
 // Global provider for ApiClient to ensure single instance and configuration
 final apiClientProvider = Provider<ApiClient>((ref) => ApiClient());
@@ -14,6 +15,7 @@ class ApiClient {
   static const String apiToken = 'NlwvQOhvOgMARJ21Jfs1yLsG';
 
   late final Dio dio;
+  bool _isHandlingUnauthorized = false;
 
   ApiClient() {
     dio = Dio(
@@ -78,6 +80,17 @@ class ApiClient {
           return handler.next(response);
         },
         onError: (DioException e, handler) async {
+          if (e.response?.statusCode == 401 &&
+              _requiresAuth(e.requestOptions.path) &&
+              !_isHandlingUnauthorized) {
+            _isHandlingUnauthorized = true;
+            try {
+              await SessionService.clearSession();
+              router.go('/signin');
+            } finally {
+              _isHandlingUnauthorized = false;
+            }
+          }
           return handler.next(e);
         },
       ),
